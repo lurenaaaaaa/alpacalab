@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!papertool
+!papertool/**
+**/__pycache__

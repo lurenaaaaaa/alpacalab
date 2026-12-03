@@ -1,0 +1,19 @@
+services:
+  desk:
+    image: papertool:${PAPERTOOL_VERSION:-local}
+    build: .
+    network_mode: host
+    env_file:
+      - ${PAPERTOOL_ENV_FILE:-.env}
+    volumes:
+      - ${PAPERTOOL_DATA_DIR:-./data}:/app/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,os,urllib.request; j=json.load(urllib.request.urlopen('http://127.0.0.1:'+str(os.getenv('PORT') or 8080)+'/api/health',timeout=14)); assert j['paper'] and j['connected']"]
+      interval: 20s
+      timeout: 16s
+      retries: 3
+      start_period: 10s

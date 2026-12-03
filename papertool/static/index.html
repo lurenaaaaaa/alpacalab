@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpaca 纸面交易台</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<section id="login">
+<form id="signin">
+<h1>纸面交易台</h1>
+<label>账号<input name="username" autocomplete="username" required></label>
+<label>口令<input name="password" type="password" autocomplete="current-password" required></label>
+<label>动态验证码<input name="totp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+<button>登录</button><output id="login-error" aria-live="polite"></output>
+</form>
+</section>
+<div id="desk" hidden>
+<aside><h2>纸面交易台</h2><nav id="nav" aria-label="主要导航"></nav><button id="logout">退出登录</button></aside>
+<main>
+<header><strong>纸面模式</strong><span id="health"></span><time id="clock"></time></header>
+<h1 id="title"></h1>
+<div id="controls"></div>
+<output id="message" role="status"></output>
+<section id="content"></section>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[Unit]
+Description=Alpaca paper desk container
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/papertool
+EnvironmentFile=/opt/papertool/data/release.env
+Environment=PAPERTOOL_ENV_FILE=/etc/papertool.env
+ExecStart=/usr/bin/docker compose up -d --no-build --wait --wait-timeout 100
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

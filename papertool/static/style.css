@@ -1,0 +1,37 @@
+*{box-sizing:border-box}
+:root{font-family:system-ui,"Microsoft YaHei",sans-serif;color:#18263a;background:#f2f6fa;color-scheme:light}
+body{margin:0}
+[hidden]{display:none!important}
+#desk{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;padding:25px 16px;background:#14243a;color:#fff;display:flex;flex-direction:column;gap:22px}
+aside h2{margin:0 8px;font-size:20px}
+nav{display:grid;gap:6px}
+nav button{text-align:left;background:transparent;color:#dfeafd;border:0}
+nav button[aria-current=page],nav button:hover{background:#294461;color:#fff}
+aside>button{margin-top:auto}
+main{padding:0 28px 32px;min-width:0}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 0;border-bottom:1px solid #d7e0e9;font-size:13px}
+header strong{background:#d2efe7;color:#125a49;padding:5px 9px;border-radius:5px}header time{margin-left:auto}
+h1{margin:25px 0 15px}h2{font-size:19px}
+button,input,select{font:inherit;border-radius:6px;border:1px solid #b9c9d8;padding:8px 11px}
+button{background:#fff;color:#173451;cursor:pointer}
+button:hover{background:#e5f0ff}
+form button[type=submit],#signin button{background:#17624f;color:white;border-color:#17624f}
+button:disabled{opacity:.55;cursor:wait}
+form{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:12px}
+label{display:grid;gap:5px;font-size:14px}
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+#signin{display:grid;align-items:stretch;background:white;width:min(400px,100%);padding:28px;border-radius:12px;border:1px solid #d6e0ea}
+#signin h1{margin:0 0 12px}
+output{display:block;white-space:pre-wrap;color:#8d3b24;margin:10px 0;overflow-wrap:anywhere}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:12px}
+.card,.panel,.tablewrap{background:#fff;border:1px solid #dbe5ee;border-radius:9px}
+.card{padding:15px;color:#52657d}.card strong{display:block;font-size:22px;color:#172b40;margin-top:8px;overflow-wrap:anywhere}
+.panel{padding:16px;margin:14px 0}.panel h2{margin-top:0}
+.tablewrap{overflow:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:11px 13px;text-align:left;border-bottom:1px solid #e5edf4;vertical-align:top}
+th{background:#edf3f9;white-space:nowrap}
+canvas{width:100%;height:auto;display:block}
+p{line-height:1.6}small{color:#52657d}
+@media(max-width:740px){#desk{display:block}aside{position:static;height:auto;gap:10px}nav{grid-template-columns:repeat(4,1fr)}main{padding:0 12px 22px}header time{margin-left:0}}
