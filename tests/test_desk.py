@@ -99,6 +99,21 @@ class DeskTests(unittest.TestCase):
         self.assertEqual(row["error"], "denied")
         self.assertIsNone(row["equity"])
 
+    def test_history_routes_validate_dates_before_fetching(self):
+        for path in ("/api/orders", "/api/fills", "/api/history"):
+            for query in (
+                {"from": ["2026-02-30"]},
+                {"to": ["20261203"]},
+                {"from": ["2026-12-04"], "to": ["2026-12-03"]},
+            ):
+                with self.subTest(path=path, query=query), self.assertRaises(ValueError):
+                    self.desk.read(path, query)
+
+    def test_history_date_filter_includes_both_utc_bounds(self):
+        self.desk.snapshot()
+        day = self.store.rows("SELECT time FROM account_snapshot")[0]["time"][:10]
+        self.assertEqual(len(self.desk.read("/api/history", {"from": [day], "to": [day]})), 1)
+
     def test_totp_requires_password_and_prevents_replay(self):
         seed = b"12345678901234567890"
         auth = Auth(self.store, "student", "example-password-only", base64.b32encode(seed).decode())

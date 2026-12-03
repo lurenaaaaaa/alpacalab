@@ -156,10 +156,27 @@ function go(next,initial={}){
       input(form,'方向','side','text',[['','全部'],['buy','买入'],['sell','卖出']]);
       input(form,'状态','state','text',[['','全部'],...['filled','canceled','expired','rejected','replaced','done_for_day'].map(x=>[x,x])]);
     }
-    input(form,'起始日期（UTC）','from','date');
-    input(form,'结束日期（UTC）','to','date');
+    const start=input(form,'起始日期（UTC）','from','date');
+    const end=input(form,'结束日期（UTC）','to','date');
     node('button','筛选',form).type='submit';
-    form.onsubmit=e=>{e.preventDefault();filters=Object.fromEntries(new FormData(form));refresh();};
+    button(form,'清除筛选',()=>{
+      for(const field of form.querySelectorAll('input,select'))field.value='';
+      filters={};
+      $('message').textContent='';
+      return refresh();
+    });
+    form.oninput=()=>$('message').textContent='';
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(start.value && end.value && start.value>end.value){
+        $('message').textContent='起始日期不能晚于结束日期（UTC）';
+        end.focus();
+        return;
+      }
+      $('message').textContent='';
+      filters=Object.fromEntries(new FormData(form));
+      refresh();
+    };
   }
   refresh();
 }

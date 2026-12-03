@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +54,18 @@ class Desk:
 
     def read(self, path, query):
         value = lambda key: query.get(key, [""])[0]
+        if path in ("/api/orders", "/api/fills", "/api/history"):
+            start, end = value("from"), value("to")
+            for bound in (start, end):
+                if bound:
+                    try:
+                        if date.fromisoformat(bound).isoformat() != bound:
+                            raise ValueError()
+                    except ValueError:
+                        raise ValueError("日期必须为有效的 YYYY-MM-DD 格式（UTC）") from None
+            if start and end and start > end:
+                raise ValueError("起始日期不能晚于结束日期（UTC）")
+
         def filtered(rows, timestamp):
             return [row for row in rows
                     if all(not value(k) or row.get(k) == value(k) for k in ("symbol", "side", "status"))
