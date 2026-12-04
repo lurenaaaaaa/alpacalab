@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 import unittest
@@ -7,7 +7,30 @@ from unittest.mock import patch
 from papertool.broker import BrokerError
 from papertool.paper_strategy import order_history, poll_paper
 from papertool.store import Store
-from papertool.strategy import BTC, ETH
+from papertool.strategy import BTC, ETH, market_sample
+
+
+class CryptoMarketTests(unittest.TestCase):
+    def test_paper_signal_can_read_btc_without_an_eth_trade(self):
+        current = datetime(2026, 12, 4, 8, 26, 52, tzinfo=timezone.utc)
+        hour = current.replace(minute=0, second=0)
+
+        class Market:
+            def get(self, path, params, *, market):
+                if path.endswith("/bars"):
+                    return {"bars": {BTC: [{"t": hour.isoformat(), "o": 100, "h": 101}]}}
+                return {"trades": {BTC: {"t": self.tick.isoformat(), "p": 100}}}
+
+        broker = Market()
+        broker.tick = current
+        with patch("papertool.strategy.datetime", wraps=datetime) as clock:
+            clock.now.return_value = current
+            self.assertEqual(market_sample(broker, include_eth=False)[3], {BTC: Decimal(100)})
+            with self.assertRaisesRegex(ValueError, "ETH/USD 最新成交缺少时间戳"):
+                market_sample(broker)
+            broker.tick = current - timedelta(seconds=91)
+            with self.assertRaisesRegex(ValueError, "BTC/USD 最新成交.*91 秒"):
+                market_sample(broker, include_eth=False)
 
 
 class FakePaper:
