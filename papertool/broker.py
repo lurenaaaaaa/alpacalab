@@ -47,3 +47,12 @@ class Broker:
 
     def get(self, path, params=None, *, market=False):
         return self.call(path, params, market=market)[1]
+
+    def submit_crypto_strategy_order(self, order):
+        if (order["symbol"] not in ("BTC/USD", "ETH/USD")
+                or order["type"] != "limit" or order["time_in_force"] != "ioc"):
+            raise ValueError("策略只允许 BTC/USD 和 ETH/USD 的 IOC 限价单")
+        return self.call("/v2/orders", method="POST", body=order)[1]
+
+    def strategy_order(self, client_id):
+        return self.get("/v2/orders:by_client_order_id", {"client_order_id": client_id})
