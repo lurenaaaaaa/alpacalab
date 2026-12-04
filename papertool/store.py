@@ -39,6 +39,11 @@ class Store:
                     id TEXT PRIMARY KEY, time TEXT, symbol TEXT, side TEXT, qty TEXT,
                     price TEXT, notional TEXT, source TEXT
                 );
+                CREATE TABLE IF NOT EXISTS strategy_order (
+                    client_id TEXT PRIMARY KEY, parent_id TEXT, time TEXT NOT NULL,
+                    payload TEXT NOT NULL, order_id TEXT, status TEXT NOT NULL,
+                    filled_qty TEXT, filled_notional TEXT, error TEXT
+                );
             """)
 
     @contextmanager

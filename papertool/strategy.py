@@ -13,7 +13,7 @@ def signals(open_price, high, price):
     return [side for side, active in (("sell", sell), ("buy", buy)) if active]
 
 
-def poll(broker, store):
+def market_sample(broker):
     timestamp = datetime.now(timezone.utc)
     hour = timestamp.replace(minute=0, second=0, microsecond=0)
     path = "/v1beta3/crypto/us"
@@ -33,6 +33,11 @@ def poll(broker, store):
     peak = max(prices[BTC], *(Decimal(str(bar["h"])) for bar in bars))
     if opened <= 0 or min(prices.values()) <= 0:
         raise ValueError("行情价格无效")
+    return hour, opened, peak, prices
+
+
+def poll(broker, store):
+    hour, opened, peak, prices = market_sample(broker)
     with store.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT value FROM strategy_state WHERE name='portfolio'").fetchone()

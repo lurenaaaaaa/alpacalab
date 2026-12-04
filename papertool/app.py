@@ -16,6 +16,7 @@ from .broker import Broker, BrokerError
 from .risk import DATA, PAPER, STOCKS, order_fields
 from .store import Store, now
 from .strategy import poll
+from .paper_strategy import order_history, poll_paper
 
 STATIC = Path(__file__).with_name("static")
 
@@ -116,7 +117,9 @@ class Desk:
         if path == "/api/config":
             return {"symbols": self.symbols}
         if path == "/api/strategies":
-            return {"state": {row["name"]: json.loads(row["value"]) for row in
+            return {"mode": getattr(self, "strategy_mode", "simulation"),
+                    "orders": order_history(self.store),
+                    "state": {row["name"]: json.loads(row["value"]) for row in
                               self.store.rows("SELECT * FROM strategy_state")},
                     "trades": self.store.rows("SELECT * FROM strategy_trade ORDER BY rowid DESC LIMIT 100")}
         match = re.fullmatch(r"/api/(quotes|bars)/([A-Z]+)", path)
@@ -326,6 +329,9 @@ def main():
     public_origin = env("PUBLIC_ORIGIN")
     if public_origin not in ("", "https://43.198.212.135"):
         raise SystemExit("PUBLIC_ORIGIN must be https://43.198.212.135")
+    strategy_mode = env("CRYPTO_STRATEGY_MODE", "simulation")
+    if strategy_mode not in ("simulation", "alpaca_paper"):
+        raise SystemExit("CRYPTO_STRATEGY_MODE must be simulation or alpaca_paper")
     broker = Broker(env("ALPACA_API_KEY_ID"), env("ALPACA_API_SECRET_KEY"),
                     env("ALPACA_BASE_URL", PAPER), env("ALPACA_DATA_URL", DATA))
     symbols = tuple(env("SYMBOLS", ",".join(STOCKS)).split(","))
@@ -336,6 +342,7 @@ def main():
         raise SystemExit("Paper credentials are required")
     store = Store("data/papertool.db")
     desk = Desk(broker, store, symbols, qty, notional)
+    desk.strategy_mode = strategy_mode
     auth = Auth(store, env("PAGE_USERNAME"), env("PAGE_PASSWORD"), env("TOTP_SECRET"))
     server = ThreadingHTTPServer(("127.0.0.1", int(env("PORT", "8080"))), Handler)
     server.desk, server.auth = desk, auth
@@ -348,6 +355,7 @@ def main():
                       (json.dumps({"time": now(), "error": detail}),))
 
     Thread(target=loop, args=(desk.snapshot, 300), daemon=True).start()
-    Thread(target=loop, args=(lambda: poll(broker, store), 15, strategy_error), daemon=True).start()
+    strategy_poll = poll_paper if strategy_mode == "alpaca_paper" else poll
+    Thread(target=loop, args=(lambda: strategy_poll(broker, store), 15, strategy_error), daemon=True).start()
     with server:
         server.serve_forever()

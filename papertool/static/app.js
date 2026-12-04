@@ -225,14 +225,18 @@ async function render(target,current){
     node('p','最近快照 '+time(h[0]?.time)+(h[0]?.error?' · '+h[0].error:''),target);
     chart(target,'权益曲线',h.slice(0,500).reverse().map(x=>[x.time,x.equity]));
     node('h2','持仓摘要',target);table(target,weighted(p,a),position);
-    node('h2','BTC / ETH 模拟策略',target);
+    const paper=s.mode==='alpaca_paper';
+    node('h2',paper?'BTC / ETH · Alpaca Paper 策略':'BTC / ETH 模拟策略',target);
     const state=s.state, market=state.market||{}, wallet=state.portfolio||{};
     node('p',state.status?.error|| (state.status?'行情采样正常':'等待行情') ,target);
     if(state.status)node('small',time(state.status.time),target);
-    if(state.portfolio)cards(target,[['模拟现金',usd(wallet.cash)],['BTC 数量',Number(wallet['BTC/USD']).toFixed(8)],
+    if(!paper&&state.portfolio)cards(target,[['模拟现金',usd(wallet.cash)],['BTC 数量',Number(wallet['BTC/USD']).toFixed(8)],
       ['ETH 数量',Number(wallet['ETH/USD']).toFixed(8)],['BTC 小时开盘',usd(market.open)],['BTC 小时最高',usd(market.high)],
       ['BTC 最新',usd(market.btc)],['模拟权益',usd(Number(wallet.cash)+wallet['BTC/USD']*market.btc+wallet['ETH/USD']*market.eth)]]);
-    table(target,s.trades,[['时间','time',time],['代码','symbol'],['方向','side',side],['数量','qty'],
+    if(paper) table(target,s.orders,[['时间','time',time],['代码','symbol'],['方向','side',side],
+      ['委托编号','client_id'],['Alpaca 订单号','order_id'],['状态','status'],['成交数量','filled_qty'],
+      ['成交金额','filled_notional',usd],['未对冲金额','unhedged',usd],['错误','error']]);
+    else table(target,s.trades,[['时间','time',time],['代码','symbol'],['方向','side',side],['数量','qty'],
       ['价格','price',usd],['名义金额','notional',usd],['规则','source']]);
   }else if(current===1){
     const [p,a]=await Promise.all([api('/api/positions'),api('/api/overview')]);
