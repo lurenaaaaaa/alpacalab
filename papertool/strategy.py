@@ -13,7 +13,17 @@ def signals(open_price, high, price):
     return [side for side, active in (("sell", sell), ("buy", buy)) if active]
 
 
-def market_sample(broker):
+def fresh_market_time(sample, label, current, hour=None):
+    if not sample or not sample.get("t"):
+        raise ValueError(f"{label}缺少时间戳")
+    tick = datetime.fromisoformat(sample["t"].replace("Z", "+00:00"))
+    age = (current - tick).total_seconds()
+    if age > 90 or age < -30 or (hour is not None and tick < hour):
+        raise ValueError(f"{label}不在有效时间范围 · {tick.isoformat()} · 距当前 {age:.0f} 秒")
+    return tick
+
+
+def market_sample(broker, *, include_eth=True):
     timestamp = datetime.now(timezone.utc)
     hour = timestamp.replace(minute=0, second=0, microsecond=0)
     path = "/v1beta3/crypto/us"
@@ -21,14 +31,18 @@ def market_sample(broker):
         "symbols": BTC, "timeframe": "1Min", "start": hour.isoformat(), "limit": 120,
     }, market=True)
     bars = (response.get("bars") or {}).get(BTC) or []
-    trades = broker.get(path + "/latest/trades", {"symbols": f"{BTC},{ETH}"}, market=True)["trades"]
-    for symbol in (BTC, ETH):
-        tick = datetime.fromisoformat(trades[symbol]["t"].replace("Z", "+00:00"))
-        if not max(hour, timestamp - timedelta(seconds=90)) <= tick <= timestamp + timedelta(seconds=30):
-            raise ValueError("行情过期或本小时样本不足")
-    prices = {symbol: Decimal(str(trades[symbol]["p"])) for symbol in (BTC, ETH)}
+    symbols = (BTC, ETH) if include_eth else (BTC,)
+    trades = broker.get(path + "/latest/trades", {"symbols": ",".join(symbols)}, market=True).get("trades") or {}
+    current = datetime.now(timezone.utc)
+    if current.replace(minute=0, second=0, microsecond=0) != hour:
+        raise ValueError("跨整点采样，等待下一轮 BTC 行情")
+    prices = {}
+    for symbol in symbols:
+        trade = trades.get(symbol)
+        fresh_market_time(trade, f"{symbol} 最新成交", current, hour)
+        prices[symbol] = Decimal(str(trade["p"]))
     if not bars or datetime.fromisoformat(bars[0]["t"].replace("Z", "+00:00")) != hour:
-        raise ValueError("缺少整点开盘分钟行情")
+        raise ValueError(f"BTC/USD 缺少 {hour.isoformat()} 的开盘分钟行情")
     opened = Decimal(str(bars[0]["o"]))
     peak = max(prices[BTC], *(Decimal(str(bar["h"])) for bar in bars))
     if opened <= 0 or min(prices.values()) <= 0:

@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_DOWN
 import json
 
 from .broker import BrokerError
 from .store import now
-from .strategy import BTC, ETH, market_sample, signals
+from .strategy import BTC, ETH, fresh_market_time, market_sample, signals
 
 TERMINAL = ("filled", "canceled", "expired", "rejected")
 
@@ -77,13 +77,13 @@ def available_positions(broker):
     }
 
 
-def hedge_price(broker):
-    trade = broker.get("/v1beta3/crypto/us/latest/trades", {"symbols": ETH}, market=True)["trades"][ETH]
-    timestamp = datetime.fromisoformat(trade["t"].replace("Z", "+00:00"))
-    current = datetime.now(timezone.utc)
-    price = Decimal(str(trade["p"]))
-    if not current - timedelta(seconds=90) <= timestamp <= current + timedelta(seconds=30) or price <= 0:
-        raise ValueError("ETH 对冲行情无效或过期")
+def hedge_price(broker, side):
+    response = broker.get("/v1beta3/crypto/us/latest/quotes", {"symbols": ETH}, market=True)
+    quote = (response.get("quotes") or {}).get(ETH)
+    fresh_market_time(quote, "ETH/USD 对冲报价", datetime.now(timezone.utc))
+    price = Decimal(str(quote.get("bp" if side == "sell" else "ap") or "0"))
+    if not price.is_finite() or price <= 0:
+        raise ValueError("ETH/USD 对冲报价无效")
     return price
 
 
@@ -98,7 +98,7 @@ def poll_paper(broker, store):
     active = any(row["status"] not in TERMINAL for row in orders)
     candidates = []
     if not active and not pending_hedge:
-        hour, opened, peak, prices = market_sample(broker)
+        hour, opened, peak, prices = market_sample(broker, include_eth=False)
         candidates = [(f"pt-{hour:%Y%m%d%H}-{side}", side) for side in signals(opened, peak, prices[BTC])
                       if f"pt-{hour:%Y%m%d%H}-{side}" not in by_id]
 
@@ -112,7 +112,7 @@ def poll_paper(broker, store):
             side = "sell" if btc_side == "buy" else "buy"
             amount = Decimal(pending_hedge["filled_notional"])
             try:
-                order = ticket(assets[ETH], ETH, side, hedge_price(broker), amount=amount)
+                order = ticket(assets[ETH], ETH, side, hedge_price(broker, side), amount=amount)
                 check_funds(order, holdings, buying_power)
             except ValueError as error:
                 store.execute("UPDATE strategy_order SET error=? WHERE client_id=?", (str(error), parent))
@@ -125,7 +125,8 @@ def poll_paper(broker, store):
                 try:
                     if side == "buy":
                         order = ticket(assets[BTC], BTC, side, prices[BTC], amount=Decimal(1000))
-                        check_funds(ticket(assets[ETH], ETH, "sell", prices[ETH], amount=Decimal(1000)),
+                        check_funds(ticket(assets[ETH], ETH, "sell", hedge_price(broker, "sell"),
+                                           amount=Decimal(1000)),
                                     holdings, buying_power)
                     else:
                         order = ticket(assets[BTC], BTC, side, prices[BTC],
