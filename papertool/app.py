@@ -241,8 +241,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         desk = self.server.desk
-        if not re.fullmatch(r"(127\.0\.0\.1|localhost)(:[0-9]{1,5})?", self.headers.get("Host", "")):
-            return self.reply(403, {"error": "请通过本地回环地址访问"})
+        host = self.headers.get("Host", "")
+        public_origin = getattr(self.server, "public_origin", "")
+        public_request = bool(public_origin) and host == urlsplit(public_origin).netloc
+
+        if not public_request and not re.fullmatch(
+            r"(127\.0\.0\.1|localhost)(:[0-9]{1,5})?", host
+        ):
+            return self.reply(403, {"error": "访问地址不受支持"})
+        if public_request and self.headers.get("X-Forwarded-Proto") != "https":
+            return self.reply(403, {"error": "公网入口需要 HTTPS"})
+
         target = urlsplit(self.path)
         path = target.path
         files = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -251,19 +260,21 @@ class Handler(BaseHTTPRequestHandler):
             if not post and path in files:
                 name, mime = files[path]
                 return self.reply(200, (STATIC / name).read_bytes(), mime + "; charset=utf-8")
-            if not post and path == "/api/health" and not self.session():
+            session = self.session()
+            if not post and path == "/api/health" and not public_request and not session:
                 if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
                     return self.reply(403, {"error": "来源不可用"})
                 return self.reply(200, desk.health())
-            session = self.session()
             if not post:
                 if not session:
                     return self.reply(401, {"error": "请登录"})
                 return self.reply(200, desk.health() if path == "/api/health"
                                   else desk.read(path, parse_qs(target.query)))
-            expected = "http://" + self.headers.get("Host", "")
-            if self.headers.get("Origin") not in (None, expected):
+            origin = self.headers.get("Origin")
+            allowed_origins = (public_origin,) if public_request else (None, "http://" + host)
+            if origin not in allowed_origins:
                 return self.reply(403, {"error": "请求来源不匹配"})
+            cookie_security = "; Secure" if public_request else ""
             length = int(self.headers.get("Content-Length", 0))
             if self.headers.get_content_type() != "application/json" or not 0 < length <= 8192:
                 return self.reply(400, {"error": "需要 JSON 请求体"})
@@ -275,12 +286,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not token:
                     return self.reply(401, {"error": "账号、口令或动态验证码无效，或尝试次数过多"})
                 return self.reply(200, {"ok": True}, cookie=
-                                  f"session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800")
+                                  f"session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800{cookie_security}")
             if not session:
                 return self.reply(401, {"error": "请登录"})
             if path == "/logout":
                 desk.store.execute("DELETE FROM session WHERE token=?", (session,))
-                return self.reply(200, {"ok": True}, cookie="session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+                return self.reply(200, {"ok": True}, cookie=
+                                  f"session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{cookie_security}")
             return self.reply(200, desk.write(path, body, session))
         except BrokerError as error:
             self.reply(error.status if 400 <= error.status < 600 else 502,
@@ -311,6 +323,9 @@ def main():
     env = lambda key, default="": os.getenv(key) or default
     if env("BIND", "127.0.0.1") != "127.0.0.1":
         raise SystemExit("Only loopback binding is permitted")
+    public_origin = env("PUBLIC_ORIGIN")
+    if public_origin not in ("", "https://43.198.212.135"):
+        raise SystemExit("PUBLIC_ORIGIN must be https://43.198.212.135")
     broker = Broker(env("ALPACA_API_KEY_ID"), env("ALPACA_API_SECRET_KEY"),
                     env("ALPACA_BASE_URL", PAPER), env("ALPACA_DATA_URL", DATA))
     symbols = tuple(env("SYMBOLS", ",".join(STOCKS)).split(","))
@@ -324,6 +339,8 @@ def main():
     auth = Auth(store, env("PAGE_USERNAME"), env("PAGE_PASSWORD"), env("TOTP_SECRET"))
     server = ThreadingHTTPServer(("127.0.0.1", int(env("PORT", "8080"))), Handler)
     server.desk, server.auth = desk, auth
+
+    server.public_origin = public_origin
 
     def strategy_error(error):
         detail = str(error) if isinstance(error, (BrokerError, ValueError)) else "行情响应不完整"
